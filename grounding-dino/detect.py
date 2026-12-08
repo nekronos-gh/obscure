@@ -158,7 +158,25 @@ def main():
     parser.add_argument("--visualize", action="store_true",
                         help="Generate an annotated output video")
 
+    parser.add_argument("--temporal-method", choices=["reuse", "interpolation", "kcf", "csrt"],
+                        default="reuse", help="Method for frames between DINO detections")
+    parser.add_argument("--match-iou", type=float, default=0.1,
+                        help="Minimum IoU for interpolation association")
+
+    parser.add_argument("--scene-detection", action="store_true",
+                        help="Force DINO inference on detected scene changes")
+    parser.add_argument("--scene-threshold", type=float, default=0.25,
+                        help="Minimum normalized thumbnail difference for a scene change")
+
     args = parser.parse_args()
+    if not 0 < args.scene_threshold <= 1:
+        parser.error("--scene-threshold must be in (0, 1]")
+    if args.image and args.scene_detection:
+        parser.error("--scene-detection is only supported for videos")
+    if not 0 < args.match_iou <= 1:
+        parser.error("--match-iou must be in (0, 1]")
+    if args.image and args.temporal_method != "reuse":
+        parser.error("--temporal-method is only supported for videos")
 
     if args.frame_stride < 1:
         parser.error("--frame-stride must be >= 1")
@@ -235,7 +253,11 @@ def main():
             args.text_threshold,
             output_dir,
             frame_stride=args.frame_stride,
-            visualize=args.visualize
+            visualize=args.visualize,
+            temporal_method=args.temporal_method,
+            match_iou=args.match_iou,
+            scene_detection=args.scene_detection,
+            scene_threshold=args.scene_threshold
         )
 
 
