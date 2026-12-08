@@ -7,6 +7,8 @@ import torch
 from PIL import Image, ImageDraw
 from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
 
+from video import process_video
+
 
 MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
@@ -139,69 +141,102 @@ def main():
 
     parser = argparse.ArgumentParser()
 
-    parser.add_argument("--image", required=True)
+    # Input type
+    input_group = parser.add_mutually_exclusive_group(required=True)
+
+    input_group.add_argument("--image", type=str)
+    input_group.add_argument("--video", type=str)
+
+    # Detection parameters
     parser.add_argument("--prompt", required=True)
     parser.add_argument("--box-threshold", type=float, default=0.35)
     parser.add_argument("--text-threshold", type=float, default=0.25)
     parser.add_argument("--output-dir", default="outputs")
 
+    parser.add_argument("--frame-stride", type=int, default=1,
+                        help="Run Grounding DINO every N video frames")
+    parser.add_argument("--visualize", action="store_true",
+                        help="Generate an annotated output video")
+
     args = parser.parse_args()
+
+    if args.frame_stride < 1:
+        parser.error("--frame-stride must be >= 1")
+    if args.image and args.frame_stride != 1:
+        parser.error("--frame-stride is only supported for videos")
+    if not args.prompt.strip():
+        parser.error("--prompt must not be empty")
+    if not all(0 <= value <= 1 for value in (args.box_threshold, args.text_threshold)):
+        parser.error("Detection thresholds must be between 0 and 1")
+    input_path = Path(args.image or args.video)
+    if not input_path.is_file():
+        parser.error(f"Input file not found: {input_path.resolve()}")
 
     # Output directory
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Load image
-    image = Image.open(args.image).convert("RGB")
-
-    # Initialize model
+    # Initialize model only once
     print(f"Using device: {DEVICE}")
     print("Loading Grounding DINO...")
 
     processor, model = load_model()
 
-    # Run inference
-    print(f"Processing prompt: {args.prompt}")
+    # IMAGE PROCESSING
+    if args.image:
 
-    detections = detect_objects(
-        image,
-        args.prompt,
-        processor,
-        model,
-        args.box_threshold,
-        args.text_threshold
-    )
+        image = Image.open(args.image).convert("RGB")
 
-    # Print model detections
-    print("\nRaw detections:")
-    print(detections)
+        detections = detect_objects(
+            image,
+            args.prompt,
+            processor,
+            model,
+            args.box_threshold,
+            args.text_threshold
+        )
 
-    # Process bounding boxes
-    regions = process_detections(
-        detections,
-        image.width,
-        image.height
-    )
+        print("\nRaw detections:")
+        print(detections)
 
-    # Save redaction plan
-    save_redaction_plan(
-        image,
-        args.image,
-        args.prompt,
-        regions,
-        output_dir / "redaction.json"
-    )
+        regions = process_detections(
+            detections,
+            image.width,
+            image.height
+        )
 
-    # Save annotated image
-    draw_detections(
-        image,
-        regions,
-        output_dir / "detections.jpg"
-    )
+        save_redaction_plan(
+            image,
+            args.image,
+            args.prompt,
+            regions,
+            output_dir / "redaction.json"
+        )
 
-    print(f"\nDetected objects: {len(regions)}")
-    print("JSON saved to outputs/redaction.json")
-    print("Image saved to outputs/detections.jpg")
+        draw_detections(
+            image,
+            regions,
+            output_dir / "detections.jpg"
+        )
+
+        print(f"Detected objects: {len(regions)}")
+
+    # VIDEO PROCESSING
+    elif args.video:
+
+        process_video(
+            args.video,
+            args.prompt,
+            processor,
+            model,
+            detect_objects,
+            process_detections,
+            args.box_threshold,
+            args.text_threshold,
+            output_dir,
+            frame_stride=args.frame_stride,
+            visualize=args.visualize
+        )
 
 
 if __name__ == "__main__":
