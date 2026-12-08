@@ -58,4 +58,4 @@ Stride 1 runs DINO on every frame. Larger strides use the selected method betwee
 - `detections.mp4`: optional annotated video without audio.
 
 
-See the documentation for the detailed technical explanation.
+See the documentation for more detailed technical explanation.
