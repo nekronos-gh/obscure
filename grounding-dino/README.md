@@ -51,16 +51,6 @@ Provide exactly one input (`--image` or `--video`) and a non-empty prompt. Separ
 
 Stride 1 runs DINO on every frame. Larger strides use the selected method between inferences. Tracking failures and optional scene cuts can trigger extra detections; interpolation also detects interval endpoints when needed.
 
-## Code
-
-| File | Main functions / responsibility |
-| --- | --- |
-| `detect.py` | `load_model()`, `detect_objects()`, `process_detections()`, `save_redaction_plan()`, `draw_detections()`, `main()` — model, CLI and images. |
-| `video.py` | `process_video()`, `draw_video_detections()` — video decoding, temporal processing and output. |
-| `interpolation.py` | `iou()`, `match_regions()`, `interpolate_regions()` — association and box interpolation. |
-| `tracking.py` | `create_tracker()`, `initialize_trackers()`, `update_trackers()` — KCF/CSRT. |
-| `scene.py` | `SceneDetector.update()` — adjacent-frame scene-cut detection. |
-
 ## Outputs
 
 - `redaction.json`: image `regions` or video `frames[].regions`, each with `label`, `score` and `bbox` (`[xmin, ymin, xmax, ymax]`, integer pixels, exclusive upper bounds). Video frame IDs start at zero; scores may be `null` for estimated boxes.
@@ -68,4 +58,4 @@ Stride 1 runs DINO on every frame. Larger strides use the selected method betwee
 - `detections.mp4`: optional annotated video without audio.
 
 
-See `analysis_engine.tex` for the detailed technical documentation.
+See the documentation for the detailed technical explanation.
