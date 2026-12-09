@@ -6,3 +6,11 @@ __pycache__/
 outputs/
 
 .vscode/
+
+test/
+
+train/
+
+inputs/
+
+images/
