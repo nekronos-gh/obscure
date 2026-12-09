@@ -8,6 +8,8 @@ from interpolation import match_regions, interpolate_regions
 from scene import SceneDetector
 from tracking import create_tracker, initialize_trackers, update_trackers
 
+from tqdm import tqdm
+
 
 def draw_video_detections(frame, regions):
     for region in regions:
@@ -23,21 +25,28 @@ def process_video(video_path, prompt, processor, model, detect_objects,
                   process_detections, box_threshold, text_threshold, output_dir,
                   frame_stride=1, visualize=False, temporal_method='reuse', match_iou=0.1,
                   scene_detection=False, scene_threshold=0.25):
+   
     if frame_stride < 1 or temporal_method not in ('reuse', 'interpolation', 'kcf', 'csrt') or not 0 < match_iou <= 1:
         raise ValueError('Invalid temporal parameters')
+    
     video_path, output_dir = Path(video_path), Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+   
     if not video_path.is_file():
         raise FileNotFoundError(video_path)
+    
     if any((output_dir / name).resolve() == video_path.resolve() for name in ('redaction.json', 'detections.mp4')):
         raise ValueError('Output must not overwrite input')
+    
     scene_detector = SceneDetector(scene_threshold) if scene_detection else None
     scene_changes = []
     scene_refreshes = 0
     tracking = temporal_method in ('kcf', 'csrt') and frame_stride > 1
     interpolation = temporal_method == 'interpolation' and frame_stride > 1
+    
     if tracking:
         create_tracker(temporal_method)  # Check availability before processing.
+    
     cap = cv2.VideoCapture(str(video_path))
     writer = None
     start = time.perf_counter()
@@ -48,6 +57,8 @@ def process_video(video_path, prompt, processor, model, detect_objects,
     pending = []
     last_regions, last_detection_frame = [], None
     trackers, tracker_failed = [], False
+    pbar = None
+
     try:
         if not cap.isOpened():
             raise RuntimeError(f'Cannot open video: {video_path}')
@@ -78,6 +89,9 @@ def process_video(video_path, prompt, processor, model, detect_objects,
                 writer.write(annotated)
 
         fid = 0
+
+        pbar = tqdm(total=total, desc=f"{temporal_method} | Stride {frame_stride}", unit="frame", dynamic_ncols=True)
+
         while success:
             if frame.shape[:2] != (height, width):
                 raise RuntimeError('Variable frame resolution is not supported')
@@ -130,13 +144,17 @@ def process_video(video_path, prompt, processor, model, detect_objects,
                     if tracking:
                         trackers, tracker_failed = initialize_trackers(frame, regions, temporal_method)
                     emit(fid, frame, regions, 'dino', fid)
-                    print(f'Frame {fid+1}/{total} - {len(regions)} detections - DINO')
+
+                    pbar.set_postfix(detections=len(regions),inferences=inference_count,refresh=False)
+
                 elif tracking:
                     emit(fid, frame, regions, temporal_method, last_detection_frame)
                 else:
                     emit(fid, frame, last_regions, 'reused', last_detection_frame)
             fid += 1
+            pbar.update(1)
             success, frame = cap.read()
+
         if interpolation and pending:
             # Close the final partial interval with one extra DINO inference.
             end_id, end_pixels = pending.pop()
@@ -149,7 +167,11 @@ def process_video(video_path, prompt, processor, model, detect_objects,
                 emit(pid, pixels, interpolate_regions(last_regions, regions, alpha, association), 'interpolated', last_detection_frame, end_id)
             emit(end_id, end_pixels, regions, 'dino', end_id)
     finally:
+        if pbar is not None:
+            pbar.close()
+
         cap.release()
+
         if writer is not None:
             writer.release()
     elapsed = time.perf_counter()-start

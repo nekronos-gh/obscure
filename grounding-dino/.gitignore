@@ -3,14 +3,5 @@
 __pycache__/
 *.pyc
 
-outputs/
-
 .vscode/
 
-test/
-
-train/
-
-inputs/
-
-images/
